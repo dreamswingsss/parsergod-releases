@@ -51,7 +51,7 @@ class MaxTests(unittest.TestCase):
                 self.assertIn(b'https://max.ru/u/example', book.read('xl/worksheets/_rels/sheet1.xml.rels'))
 
     def test_settings_migration(self):
-        settings = {'fields': ['name'], 'seen_site_kind': True}
+        settings = {'fields': ['name'], 'seen_site_kind': True, 'seen_review_counts': True}
         with patch('app.api.save_settings') as save:
             self.assertIn('max', Api._fields_with_new(settings))
             self.assertIn('max', Api._fields_with_new(settings))

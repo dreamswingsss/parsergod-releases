@@ -128,6 +128,8 @@ class Params:
     require_phone: bool = False
     one_per_chain: bool = False                # без сетевых дублей
     min_rating: float = 0.0
+    filter_by_reviews: bool = False
+    min_reviews: int = 0
     no_site: bool = False                      # только без нормального сайта (нет, соцсети, конструктор)
     show_browser: bool = False
     delay_ms: int = 0
@@ -335,6 +337,11 @@ class Job:
         if p.require_any and not any(rec.get(k) for k in p.require_any):
             self._skipped += 1
             return
+        if p.filter_by_reviews and self._phase != 'avito':
+            count = rec.get('reviews_yandex' if p.source == 'yandex' else 'reviews_2gis')
+            if type(count) is not int or count < p.min_reviews:
+                self._skipped += 1
+                return
         if p.min_rating and (rec.get('rating') or 0) < p.min_rating:
             self._skipped += 1
             return
@@ -390,6 +397,9 @@ class Job:
                 base[k] = ', '.join(have + add)
         if rec.get('yandex') and '/maps/org/' not in str(base.get('yandex') or ''):
             base['yandex'] = rec['yandex']  # вместо ссылки-поиска — настоящая карточка
+        # Счётчик Яндекса дополняет 2ГИС, включая известный ноль.
+        if rec.get('reviews_yandex') is not None:
+            base['reviews_yandex'] = rec['reviews_yandex']
         for k in ('rating', 'reviews', 'schedule', 'category'):
             if base.get(k) in (None, '') and rec.get(k) not in (None, ''):
                 base[k] = rec[k]
@@ -574,6 +584,11 @@ class Job:
                         break
                 if not hit:
                     continue
+                if hit.get('reviews_yandex') is None:
+                    # Поисковая выдача иногда содержит лишь число оценок. Дочитываем карточку.
+                    full = ys.enrich(hit)
+                    if full and full.get('_id') == hit.get('_id'):
+                        hit['reviews_yandex'] = full.get('reviews_yandex')
                 found += 1
                 was = row.get('site_kind')
                 hit['yandex'] = hit.get('url')

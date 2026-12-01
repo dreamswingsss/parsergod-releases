@@ -9,6 +9,7 @@ PY=${PYTHON:-python3}
 source .venv/bin/activate
 python -m pip install --upgrade pip >/dev/null
 python -m pip install -r requirements-build.txt
+python -m unittest discover -s tests -v
 
 find . -name __pycache__ -prune -exec rm -rf {} +
 rm -rf build dist

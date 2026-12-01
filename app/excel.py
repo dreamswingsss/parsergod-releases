@@ -52,7 +52,7 @@ def write_xlsx(path: str, rows: List[Dict[str, Any]], fields: Sequence[str],
                 if key == 'rating' and isinstance(val, (int, float)):
                     ws.write_number(r, c, float(val), num)
                     text = '0.0'
-                elif key in ('reviews', 'branches') and isinstance(val, int):
+                elif key in ('reviews', 'reviews_2gis', 'reviews_yandex', 'branches') and isinstance(val, int):
                     ws.write_number(r, c, val)
                     text = str(val)
                 else:

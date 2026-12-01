@@ -327,6 +327,7 @@ tbody.ghost td{height:31px}
 .review-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .review-total{display:block;font-size:22px;font-weight:700}
 .review-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.card-review-counts{font-size:12px;line-height:1.55;color:var(--ink-2);white-space:normal;overflow-wrap:anywhere}
 .review-source{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--grid)}
 .review-items,.review-findings{display:grid;gap:8px;margin-top:8px}
 .review-item{border-top:1px solid var(--grid);padding-top:10px;overflow-wrap:anywhere}
@@ -715,6 +716,13 @@ details.howto>*:not(summary){margin-top:8px}
         <label class="opt"><input type="checkbox" id="fPhone"><span>Только с телефоном</span></label>
         <label class="opt"><input type="checkbox" id="fChain"><span>Один филиал от сети<small>Убирает повторы сетевых заведений</small></span></label>
         <label class="opt"><input type="checkbox" id="fAny"><span>Только с контактами из Excel<small>Хотя бы один отмеченный в Настройках → Excel контакт</small></span></label>
+        <div id="reviewFilter">
+          <label class="opt"><input type="checkbox" id="fReviews"><span>Отбор по отзывам</span></label>
+          <div class="row"><label for="fMinReviews">Минимум отзывов</label>
+            <input id="fMinReviews" type="number" min="0" step="1" value="0" inputmode="numeric" style="width:90px" disabled>
+          </div>
+          <p class="hint">В результаты попадут организации, у которых не меньше указанного количества отзывов в 2ГИС. Отзывы Яндекса на отбор не влияют.</p>
+        </div>
         <div class="row"><span>Рейтинг не ниже</span>
           <select id="fRating"><option value="0">любой</option><option value="3.5">3,5</option><option value="4">4,0</option><option value="4.5">4,5</option></select>
         </div>
@@ -1024,6 +1032,7 @@ details.howto>*:not(summary){margin-top:8px}
   </div>
 </div>
 
+<script src="review-counts.js"></script>
 <script src="reviews.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1032,7 +1041,7 @@ const MAX_ROWS_DOM = 600;
 
 let CITIES = [], LOCS = [], FIELDS = [], BROWSERS = [];
 const S = {source: 'both', cities: [], queries: [], fields: [], limit: 100, require_any: false, require_phone: true,
-           one_per_chain: false, min_rating: 0, no_site: false, show_browser: false, delay_ms: 0, browser_path: '', output_dir: ''};
+           one_per_chain: false, min_rating: 0, filter_by_reviews: false, min_reviews: 0, no_site: false, show_browser: false, delay_ms: 0, browser_path: '', output_dir: ''};
 let running = false, rowCursor = 0, logCursor = 0, shown = 0, timer = null, lastFile = null;
 
 /* ---------- города ---------- */
@@ -1215,6 +1224,7 @@ function renderSpheres() {
 
 /* ---------- источник ---------- */
 function renderSource() {
+  $('#reviewFilter').hidden = S.source === 'avito';
   document.querySelectorAll('#sourceSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.source)));
   $('#sourceHint').textContent = S.source === 'avito'
     ? 'Объявления услуг с Авито: название, цена, адрес, описание и ссылка. Телефонов нет — Авито показывает их только после входа, писать через чат объявления. Откроется окно браузера; если Авито попросит проверку — пройдите её.'
@@ -1314,9 +1324,13 @@ function card(r, inBase) {
   if (r.site_kind) top.appendChild(cell('site_kind', r.site_kind).firstChild);
   const sp = document.createElement('span'); sp.className = 'sp'; top.appendChild(sp);
   const rate = document.createElement('span'); rate.className = 'rate';
-  if (r.rating) { rate.innerHTML = icon('i-star'); rate.append(Number(r.rating).toFixed(1).replace('.', ',')); if (r.reviews) { const sm = document.createElement('small'); sm.textContent = ' · ' + r.reviews; rate.appendChild(sm); } }
+  if (r.rating) { rate.innerHTML = icon('i-star'); rate.append(Number(r.rating).toFixed(1).replace('.', ',')); }
   top.appendChild(rate); c.appendChild(top);
   const h = document.createElement('h3'); h.textContent = r.name || '—'; h.title = r.name || ''; c.appendChild(h);
+  if (!isAvito(r)) {
+    const counts = document.createElement('div'); counts.className = 'card-review-counts';
+    counts.textContent = reviewCountsText(r); c.appendChild(counts);
+  }
   const cat = (r.category || '').split(',')[0];
   const meta = document.createElement('div'); meta.className = 'meta';
   meta.textContent = [isAvito(r) ? r.price : cat, r.address].filter(Boolean).join(' · ') || '—'; meta.title = meta.textContent; c.appendChild(meta);
@@ -2242,7 +2256,7 @@ function setRunning(on) {
   b.textContent = on ? 'Остановить' : 'Собрать контакты';
   b.classList.toggle('stop', on);
   document.querySelectorAll('.form input, .form select, .form button').forEach(el => { if (el.id !== 'openDir') el.disabled = on; });
-  if (!on) renderChips();
+  if (!on) { renderChips(); $('#fMinReviews').disabled = !$('#fReviews').checked; }
 }
 
 $('#goBtn').onclick = async () => {
@@ -2327,9 +2341,11 @@ $('#saveAsBtn').onclick = async () => { const r = await api().save_as(); if (r.o
 /* ---------- опции ---------- */
 function readOptions() {
   S.require_phone = $('#fPhone').checked; S.require_any = $('#fAny').checked; S.one_per_chain = $('#fChain').checked;
+  S.filter_by_reviews = $('#fReviews').checked; S.min_reviews = $('#fMinReviews').value;
   S.min_rating = +$('#fRating').value; S.no_site = $('#fNoSite').checked; S.show_browser = $('#showBrowser').checked; S.delay_ms = +$('#delay').value || 0;
 }
 function renderOptions() {
+  $('#fReviews').checked = !!S.filter_by_reviews; $('#fMinReviews').value = S.min_reviews ?? 0; $('#fMinReviews').disabled = !S.filter_by_reviews;
   $('#fPhone').checked = S.require_phone; $('#fAny').checked = S.require_any; $('#fChain').checked = S.one_per_chain;
   $('#fRating').value = String(S.min_rating || 0); $('#fNoSite').checked = !!S.no_site; $('#showBrowser').checked = S.show_browser; $('#delay').value = S.delay_ms || 0;
   $('#outDir').textContent = S.output_dir;
@@ -2337,6 +2353,7 @@ function renderOptions() {
   $('#resetBrowser').hidden = !S.browser_path;
   $('#noBrowser').hidden = !!(BROWSERS.length || S.browser_path);
 }
+$('#fReviews').onchange = () => { $('#fMinReviews').disabled = !$('#fReviews').checked; };
 $('#pickDir').onclick = async () => { const p = await api().choose_folder(); if (p) { S.output_dir = p; renderOptions(); api().recent().then(renderRecent); } };
 $('#openDir').onclick = () => api().open_file(S.output_dir);
 $('#pickBrowser').onclick = async () => { const p = await api().choose_browser(); if (p) { S.browser_path = p; renderOptions(); } };

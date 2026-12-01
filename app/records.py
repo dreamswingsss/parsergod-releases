@@ -36,6 +36,8 @@ FIELDS: Dict[str, Dict[str, str]] = {
     'youtube':       {'title': 'YouTube',         'group': 'contact'},
     'rating':        {'title': 'Рейтинг',         'group': 'info'},
     'reviews':       {'title': 'Отзывов',         'group': 'info'},
+    'reviews_2gis':  {'title': 'Отзывов в 2ГИС',  'group': 'info'},
+    'reviews_yandex': {'title': 'Отзывов в Яндекс Картах', 'group': 'info'},
     'schedule':      {'title': 'Часы работы',     'group': 'info'},
     'branches':      {'title': 'Филиалов в сети', 'group': 'info'},
     'coords':        {'title': 'Координаты',      'group': 'info'},
@@ -237,6 +239,7 @@ def parse_doc(doc: Any) -> Optional[Dict[str, Any]]:
     if item.reviews:
         rec['rating'] = item.reviews.general_rating
         rec['reviews'] = item.reviews.general_review_count
+        rec['reviews_2gis'] = item.reviews.general_review_count
     rec['schedule'] = _schedule(item)
     if item.org and item.org.branch_count:
         rec['branches'] = item.org.branch_count

@@ -25,7 +25,7 @@ _R_ID = '{%s}id' % _NS['r']
 
 _TITLE_TO_KEY = {v['title']: k for k, v in FIELDS.items()}
 _TITLE_TO_KEY['Запрос'] = '_query'
-_NUMERIC = {'rating': float, 'reviews': int, 'branches': int}
+_NUMERIC = {'rating': float, 'reviews': int, 'reviews_2gis': int, 'reviews_yandex': int, 'branches': int}
 
 
 class MergeError(Exception):

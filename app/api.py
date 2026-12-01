@@ -35,7 +35,7 @@ COUNTRY_NAMES = {
 }
 
 DEFAULT_FIELDS = ['name', 'category', 'site_kind', 'address', 'phone', 'whatsapp', 'telegram', 'max',
-                  'email', 'website', 'vkontakte', 'instagram', 'rating', 'reviews', 'url', 'yandex']
+                  'email', 'website', 'vkontakte', 'instagram', 'rating', 'reviews', 'reviews_2gis', 'reviews_yandex', 'url', 'yandex']
 
 
 def _load_cities() -> List[Dict[str, str]]:
@@ -175,6 +175,13 @@ class Api:
             s['seen_max'] = True
             s['fields'] = fields
             save_settings(s)
+        if not s.get('seen_review_counts'):
+            for key in ('reviews_2gis', 'reviews_yandex'):
+                if key not in fields:
+                    fields.append(key)
+            s['seen_review_counts'] = True
+            s['fields'] = fields
+            save_settings(s)
         return fields
 
     def attach(self, window) -> None:
@@ -200,6 +207,8 @@ class Api:
                 'require_phone': s.get('require_phone', True),
                 'one_per_chain': s.get('one_per_chain', False),
                 'min_rating': s.get('min_rating', 0),
+                'filter_by_reviews': s.get('filter_by_reviews', False),
+                'min_reviews': s.get('min_reviews', 0),
                 'no_site': s.get('no_site', False),
                 'view': s.get('view', 'cards'),
                 'show_browser': s.get('show_browser', False),
@@ -265,6 +274,15 @@ class Api:
             contact_fields = [f for f in fields if FIELDS[f]['group'] == 'contact']
             output_dir = payload.get('output_dir') or str(default_output_dir())
 
+            filter_by_reviews = bool(payload.get('filter_by_reviews')) and source != 'avito'
+            min_reviews = payload.get('min_reviews', 0)
+            if filter_by_reviews:
+                if isinstance(min_reviews, bool) or not re.fullmatch(r'[0-9]+', str(min_reviews)):
+                    return {'ok': False, 'error': 'Минимум отзывов — целое число от 0'}
+                min_reviews = int(min_reviews)
+            else:
+                min_reviews = int(min_reviews) if re.fullmatch(r'[0-9]+', str(min_reviews)) else 0
+
             params = Params(
                 tasks=[Task(city=c, query=q) for c in cities for q in queries],
                 fields=fields,
@@ -273,6 +291,8 @@ class Api:
                 require_phone=bool(payload.get('require_phone')),
                 one_per_chain=bool(payload.get('one_per_chain')),
                 min_rating=float(payload.get('min_rating') or 0),
+                filter_by_reviews=filter_by_reviews,
+                min_reviews=min_reviews,
                 no_site=bool(payload.get('no_site')),
                 show_browser=bool(payload.get('show_browser')),
                 delay_ms=int(payload.get('delay_ms') or 0),
@@ -284,6 +304,8 @@ class Api:
                 'cities': [c['key'] for c in cities], 'queries': queries, 'fields': [f for f in payload.get('fields', []) if f in FIELDS and f not in ('sources', 'price', 'snippet')],
                 'limit': limit, 'require_any': bool(payload.get('require_any')),
                 'require_phone': params.require_phone, 'one_per_chain': params.one_per_chain,
+                'filter_by_reviews': bool(payload.get('filter_by_reviews')),
+                'min_reviews': min_reviews,
                 'min_rating': params.min_rating, 'no_site': params.no_site, 'show_browser': params.show_browser,
                 'delay_ms': params.delay_ms, 'browser_path': params.browser_path or '',
                 'output_dir': output_dir, 'source': params.source,

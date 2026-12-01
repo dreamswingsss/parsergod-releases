@@ -15,13 +15,6 @@ function reviewDate(value) {
   }) : '';
 }
 
-function reviewCountLabel(count) {
-  const tail = count % 10;
-  const teens = count % 100 >= 11 && count % 100 <= 14;
-  const word = teens ? 'отзывов' : tail === 1 ? 'отзыв' : tail >= 2 && tail <= 4 ? 'отзыва' : 'отзывов';
-  return count + ' ' + word;
-}
-
 function renderReviewScreen(state) {
   const sample = state.collection;
   const items = sample.items || [];
@@ -46,7 +39,7 @@ function renderReviewScreen(state) {
     const line = document.createElement('div');
     line.className = 'review-source';
     reviewText(line, 'strong', source.name);
-    if (source.count != null) reviewText(line, 'span', reviewCountLabel(source.count), 'hint');
+    if (source.count != null) reviewText(line, 'span', reviewCountLabel(source.count) + ' в выборке', 'hint');
     if (source.error) reviewText(line, 'span', source.error, 'hint');
     if (/^https:\/\//.test(source.url || '')) {
       const link = reviewText(line, 'button', 'Открыть карточку', 'linkbtn');

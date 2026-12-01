@@ -186,6 +186,12 @@ def org_to_record(o: Dict[str, Any]) -> Dict[str, Any]:
                 rec['rating'] = round(float(rd['ratingValue']), 1)
             except (TypeError, ValueError):
                 pass
+        # Оценки без текста не считаем отзывами. Старое поле сохраняем для совместимости.
+        count = rd.get('reviewCount')
+        if isinstance(count, str) and count.strip().isascii() and count.strip().isdigit():
+            count = int(count.strip())
+        if type(count) is int and count >= 0:
+            rec['reviews_yandex'] = count
         cnt = rd.get('reviewCount', rd.get('ratingCount'))
         if isinstance(cnt, int):
             rec['reviews'] = cnt

@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import traceback
+from pathlib import Path
 
 SAMPLE_DOC = {
     'meta': {'code': 200},
@@ -64,6 +65,12 @@ def run() -> int:
         rec = parse_doc(SAMPLE_DOC)
         assert rec and rec['phone'].startswith('+7 (343)'), rec
         assert rec['website'] == 'http://test-coffee.ru', rec['website']
+        assert rec['reviews_2gis'] == 128 and rec['reviews_yandex'] is None
+        from .yandex import org_to_record
+        yr = org_to_record({'ratingData': {'reviewCount': 3, 'ratingCount': 100}})
+        assert yr['reviews_yandex'] == 3
+        from .main import _ui_path
+        assert (Path(_ui_path()).parent / 'review-counts.js').is_file()
         from .records import site_kind
         assert rec['site_kind'] == 'Есть сайт', rec['site_kind']
         assert site_kind({'website': 'https://x.taplink.ws'}) == 'Шаблон'
@@ -73,7 +80,6 @@ def run() -> int:
         out = os.path.join(tempfile.mkdtemp(), 'selftest.xlsx')
         write_xlsx(out, [rec], list(FIELDS))
         lines.append('xlsx: %d bytes' % os.path.getsize(out))
-        from pathlib import Path
         from .base import LeadBase
         base = LeadBase(Path(tempfile.mkdtemp()) / 'leads.db')
         lead = base.add(dict(rec, _id='selftest'))
