@@ -231,6 +231,7 @@ tbody.ghost td{height:31px}
 .ch:disabled{opacity:.16;cursor:default;filter:grayscale(1)}
 .ch:not(:disabled):hover{filter:brightness(1.25)}
 .ch-ig{color:#E4407B;border-color:rgba(228,64,123,.45);background:rgba(228,64,123,.10)}
+.ch-max{color:#6654df;border-color:rgba(102,84,223,.45);background:rgba(102,84,223,.10);font-size:10px;font-weight:700}
 .ch-tg{color:#2AABEE;border-color:rgba(42,171,238,.45);background:rgba(42,171,238,.10)}
 .ch-vb{color:#8A6CF5;border-color:rgba(138,108,245,.5);background:rgba(138,108,245,.12)}
 .ch-wa{color:#25D366;border-color:rgba(37,211,102,.45);background:rgba(37,211,102,.10)}
@@ -1301,7 +1302,7 @@ function appendResultCells(tr, rec) {
 }
 /* ---------- карточки ---------- */
 // Мессенджеры показываются всегда (нет контакта — кнопка бледная), сайт и 2ГИС — только если есть.
-const LINKS = [['instagram', 'Instagram', 'ch-ig', 'i-ig', true], ['telegram', 'Telegram', 'ch-tg', 'i-tg', true],
+const LINKS = [['instagram', 'Instagram', 'ch-ig', 'i-ig', true], ['telegram', 'Telegram', 'ch-tg', 'i-tg', true], ['max', 'MAX', 'ch-max', null, true],
                ['viber', 'Viber', 'ch-vb', 'i-vb', true], ['whatsapp', 'WhatsApp', 'ch-wa', 'i-wa', true],
                ['vkontakte', 'ВКонтакте', 'ch-vk', 'i-vk', true], ['website', 'Сайт', 'ch-web', 'i-web', false],
                ['url', '2ГИС', 'ch-2g', null, false], ['yandex', 'Яндекс', 'ch-2g ch-ya', null, false]];
@@ -1544,7 +1545,7 @@ function renderFacts() {
   const L = DM.lead, box = $('#dmFacts'); box.innerHTML = '';
   const rows = [['Название', L.name], ['Сфера', (L.category || '').split(',')[0]], ['Адрес', L.address], ['Телефон', (L.phone || '').split(', ')[0]],
     ['Часы', L.schedule], ['Рейтинг', L.rating ? String(L.rating).replace('.', ',') + (L.reviews ? ' · ' + L.reviews + ' отзывов' : '') : ''],
-    ['Соцсети', ['whatsapp', 'telegram', 'vkontakte', 'instagram'].filter(k => L[k]).map(k => ({whatsapp: 'WhatsApp', telegram: 'Telegram', vkontakte: 'VK', instagram: 'Instagram'})[k]).join(', ')],
+    ['Соцсети', ['whatsapp', 'telegram', 'max', 'vkontakte', 'instagram'].filter(k => L[k]).map(k => ({whatsapp: 'WhatsApp', telegram: 'Telegram', max: 'MAX', vkontakte: 'VK', instagram: 'Instagram'})[k]).join(', ')],
     ['Сайт', L.website]];
   rows.forEach(([k, v]) => { const a = document.createElement('span'); a.textContent = k; const b = document.createElement('b'); b.textContent = v || '—'; b.title = v || ''; box.append(a, b); });
 }

@@ -79,6 +79,8 @@ class HTMLWriter(FileWriter):
             buttons.append(f'<a class="btn" href="tel:{_digits(c["phone"])}">📞 {esc(c["phone"])}</a>')
         if 'telegram' in c:
             buttons.append(f'<a class="btn tg" href="{esc(c["telegram"])}" target="_blank" rel="noopener">Telegram</a>')
+        if 'max' in c:
+            buttons.append(f'<a class="btn" href="{esc(c["max"])}" target="_blank" rel="noopener">MAX</a>')
         if 'instagram' in c:
             buttons.append(f'<a class="btn ig" href="{esc(c["instagram"])}" target="_blank" rel="noopener">Instagram</a>')
         if 'website' in c:

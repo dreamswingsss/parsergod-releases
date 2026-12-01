@@ -17,7 +17,7 @@ UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
 MAX_BYTES = 3_000_000
 _PRICE_RE = re.compile(r'(?:от\s*)?\d[\d\s]{1,6}(?:[.,]\d{1,2})?\s*(?:₽|руб\.?|р\.)(?=[^\w]|$)', re.I)
 _PHOTO_2GIS_RE = re.compile(r'https?:(?:\\?/){2}[\w.-]*photo\.2gis\.com(?:\\?/[^\s"\'<>\\]+)+', re.I)
-_SKIP_HOSTS = ('instagram.com', 'instagr.am', 'facebook.com', 'wa.me', 'whatsapp.com', 't.me', 'telegram.me')
+_SKIP_HOSTS = ('max.ru', 'instagram.com', 'instagr.am', 'facebook.com', 'wa.me', 'whatsapp.com', 't.me', 'telegram.me')
 
 
 def _get(url: str, timeout: float = 12) -> Optional[str]:

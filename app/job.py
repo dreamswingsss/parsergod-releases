@@ -52,7 +52,7 @@ def _norm(s: str) -> str:
 
 
 # Домены, которые не являются «своим сайтом» организации — по ним не склеиваем.
-_SHARED_HOSTS = ('vk.com', 'vk.ru', 'instagram.com', 't.me', 'wa.me', 'whatsapp', 'taplink', 'yandex.',
+_SHARED_HOSTS = ('max.ru', 'vk.com', 'vk.ru', 'instagram.com', 't.me', 'wa.me', 'whatsapp', 'taplink', 'yandex.',
                  '2gis.', 'google.', 'ok.ru', 'avito.ru', 'youtube.com', 'tiktok.com', 'facebook.com',
                  'profi.ru', 'flamp.ru', 'zoon.ru', 'uslugi.yandex')
 

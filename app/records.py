@@ -26,6 +26,7 @@ FIELDS: Dict[str, Dict[str, str]] = {
     'phone':         {'title': 'Телефон',         'group': 'contact'},
     'whatsapp':      {'title': 'WhatsApp',        'group': 'contact'},
     'telegram':      {'title': 'Telegram',        'group': 'contact'},
+    'max':           {'title': 'MAX',             'group': 'contact'},
     'email':         {'title': 'E-mail',          'group': 'contact'},
     'website':       {'title': 'Сайт',            'group': 'contact'},
     'vkontakte':     {'title': 'ВКонтакте',       'group': 'contact'},
@@ -46,7 +47,7 @@ FIELDS: Dict[str, Dict[str, str]] = {
 }
 
 CONTACT_KEYS = [k for k, v in FIELDS.items() if v['group'] == 'contact']
-LINK_CONTACTS = ['website', 'vkontakte', 'instagram', 'telegram', 'whatsapp',
+LINK_CONTACTS = ['website', 'vkontakte', 'instagram', 'telegram', 'max', 'whatsapp',
                  'viber', 'odnoklassniki', 'youtube']
 
 # Конструкторы и «сайты-визитки»: ссылка есть, но нормального сайта нет.
@@ -62,7 +63,7 @@ SOCIAL_HOSTS = (
     'ok.ru', 'facebook.com', 'youtube.com', 'tiktok.com', 'viber.', 'dzen.ru', 'avito.ru', 'max.ru',
 )
 SITE_KINDS = {'nosite': 'Без сайта', 'social': 'Только соцсети', 'template': 'Шаблон', 'site': 'Есть сайт'}
-_SOCIAL_FIELDS = ('instagram', 'vkontakte', 'telegram', 'whatsapp', 'viber', 'odnoklassniki', 'youtube')
+_SOCIAL_FIELDS = ('instagram', 'vkontakte', 'telegram', 'max', 'whatsapp', 'viber', 'odnoklassniki', 'youtube')
 
 
 def _host(url: str) -> str:
@@ -251,6 +252,19 @@ def parse_doc(doc: Any) -> Optional[Dict[str, Any]]:
     multi: Dict[str, List[str]] = {k: [] for k in CONTACT_KEYS}
     for group in item.contact_groups:
         for c in group.contacts:
+            kind = c.type.lower()
+            candidate = _clean_link(kind, c.url, c.value, c.text)
+            if candidate:
+                try:
+                    host = urllib.parse.urlsplit(candidate).hostname or ''
+                except ValueError:
+                    host = ''
+                if host == 'max.ru' or host.endswith('.max.ru'):
+                    kind = 'max'
+            if kind == 'max':
+                if candidate and candidate not in multi['max']:
+                    multi['max'].append(candidate)
+                continue
             if c.type == 'phone':
                 val = format_phone(c.text or c.value)
             elif c.type == 'email':

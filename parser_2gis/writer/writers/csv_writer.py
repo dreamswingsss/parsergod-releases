@@ -33,7 +33,7 @@ class CSVWriter(FileWriter):
         return {
             'phone': 'Телефон', 'email': 'E-mail', 'website': 'Веб-сайт', 'instagram': 'Instagram',
             'twitter': 'Twitter', 'facebook': 'Facebook', 'vkontakte': 'ВКонтакте', 'whatsapp': 'WhatsApp',
-            'viber': 'Viber', 'telegram': 'Telegram', 'youtube': 'YouTube', 'skype': 'Skype'
+            'viber': 'Viber', 'max': 'MAX', 'telegram': 'Telegram', 'youtube': 'YouTube', 'skype': 'Skype'
         }
 
     @property
@@ -70,7 +70,7 @@ class CSVWriter(FileWriter):
             clean_keys = [
                 'name', 'rubrics', 'address', 'city',
                 'general_rating', 'general_review_count',
-                'phone_1', 'whatsapp_1', 'instagram_1', 'telegram_1',
+                'phone_1', 'max_1', 'whatsapp_1', 'instagram_1', 'telegram_1',
                 'email_1', 'website_1', 'url',
             ]
             return {k: v for k, v in full_mapping.items() if k in clean_keys}
@@ -305,7 +305,7 @@ class CSVWriter(FileWriter):
                             data[data_name] += ' (%s)' % contact.comment
 
             # URLs
-            for t in ['website', 'vkontakte', 'whatsapp', 'viber', 'telegram',
+            for t in ['website', 'max', 'vkontakte', 'whatsapp', 'viber', 'telegram',
                       'instagram', 'facebook', 'twitter', 'youtube', 'skype']:
                 append_contact(t, ['url'])
 

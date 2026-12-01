@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -14,7 +16,7 @@ if TYPE_CHECKING:
 # Contact types treated as "social network / messenger" for `require_social`.
 SOCIAL_TYPES = {
     'instagram', 'facebook', 'twitter', 'vkontakte', 'youtube', 'odnoklassniki',
-    'telegram', 'whatsapp', 'viber', 'skype', 'linkedin', 'pinterest',
+    'telegram', 'max', 'whatsapp', 'viber', 'skype', 'linkedin', 'pinterest',
 }
 
 
@@ -46,7 +48,15 @@ def extract_features(catalog_doc: Any) -> Optional[_Features]:
     contact_types = set()
     for group in catalog_item.contact_groups:
         for contact in group.contacts:
-            contact_types.add(contact.type)
+            contact_types.add(contact.type.lower())
+            for value in (contact.url, contact.value):
+                if value:
+                    try:
+                        host = urlsplit(value if '://' in value else 'https://' + value).hostname or ''
+                    except ValueError:
+                        continue
+                    if host == 'max.ru' or host.endswith('.max.ru'):
+                        contact_types.add('max')
 
     rating = 0.0
     reviews = 0

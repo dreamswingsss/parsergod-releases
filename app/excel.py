@@ -8,7 +8,7 @@ from xlsxwriter.workbook import Workbook
 from .records import FIELDS
 
 _MAX_WIDTH = 55
-_LINK_KEYS = {'website', 'vkontakte', 'instagram', 'telegram', 'whatsapp',
+_LINK_KEYS = {'website', 'vkontakte', 'instagram', 'telegram', 'max', 'whatsapp',
               'viber', 'odnoklassniki', 'youtube', 'url', 'yandex'}
 _LINK_LABELS = {'yandex': 'Открыть в Яндексе'}
 

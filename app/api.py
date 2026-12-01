@@ -34,7 +34,7 @@ COUNTRY_NAMES = {
     'kw': 'Кувейт', 'iq': 'Ирак',
 }
 
-DEFAULT_FIELDS = ['name', 'category', 'site_kind', 'address', 'phone', 'whatsapp', 'telegram',
+DEFAULT_FIELDS = ['name', 'category', 'site_kind', 'address', 'phone', 'whatsapp', 'telegram', 'max',
                   'email', 'website', 'vkontakte', 'instagram', 'rating', 'reviews', 'url', 'yandex']
 
 
@@ -161,12 +161,18 @@ class Api:
 
     @staticmethod
     def _fields_with_new(s: Dict[str, Any]) -> List[str]:
-        """Сохранённые поля + колонка «Тип сайта» один раз после обновления до 1.1."""
+        """Добавляет новые колонки в сохранённые настройки один раз."""
         fields = list(s.get('fields', DEFAULT_FIELDS))
         if not s.get('seen_site_kind'):
             if 'site_kind' not in fields:
                 fields.append('site_kind')
             s['seen_site_kind'] = True
+            s['fields'] = fields
+            save_settings(s)
+        if not s.get('seen_max'):
+            if 'max' not in fields:
+                fields.append('max')
+            s['seen_max'] = True
             s['fields'] = fields
             save_settings(s)
         return fields

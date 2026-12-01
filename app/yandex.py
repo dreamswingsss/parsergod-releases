@@ -77,11 +77,20 @@ _FETCH_JS = r"""(function(u){
 _SOCIAL = {
     'vkontakte': 'vkontakte', 'vk': 'vkontakte', 'telegram': 'telegram', 'whatsapp': 'whatsapp',
     'instagram': 'instagram', 'youtube': 'youtube', 'ok': 'odnoklassniki',
-    'odnoklassniki': 'odnoklassniki', 'viber': 'viber',
+    'odnoklassniki': 'odnoklassniki', 'viber': 'viber', 'max': 'max',
 }
 _HOST_SOCIAL = (('vk.com', 'vkontakte'), ('vk.ru', 'vkontakte'), ('t.me', 'telegram'), ('wa.me', 'whatsapp'),
                 ('whatsapp', 'whatsapp'), ('instagram.com', 'instagram'), ('youtube.com', 'youtube'),
                 ('ok.ru', 'odnoklassniki'), ('viber', 'viber'))
+
+def _social_kind(url: str) -> Optional[str]:
+    try:
+        host = urllib.parse.urlsplit(url if '://' in url else 'https://' + url).hostname or ''
+    except ValueError:
+        return None
+    if host == 'max.ru' or host.endswith('.max.ru'):
+        return 'max'
+    return next((k for h, k in _HOST_SOCIAL if h in url), None)
 
 
 def search_url(text: str, domain: str = 'ru') -> str:
@@ -148,14 +157,14 @@ def org_to_record(o: Dict[str, Any]) -> Dict[str, Any]:
             kind = _SOCIAL.get(str(s.get('type', '')).lower())
             href = _text(s.get('href')) or _text(s.get('url')) or _text(s)
             if not kind and href:
-                kind = next((k for h, k in _HOST_SOCIAL if h in href), None)
+                kind = _social_kind(href)
             if kind and href:
                 add(kind, href.split('?')[0] if kind == 'whatsapp' else href)
     for u in o.get('urls') or []:
         href = _text(u)
         if not href:
             continue
-        kind = next((k for h, k in _HOST_SOCIAL if h in href), 'website')
+        kind = _social_kind(href) or 'website'
         add(kind, href)
     def strip_tracking(u: str) -> str:
         parts = urllib.parse.urlsplit(u)
