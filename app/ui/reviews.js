@@ -39,7 +39,7 @@ function renderReviewScreen(state) {
     const line = document.createElement('div');
     line.className = 'review-source';
     reviewText(line, 'strong', source.name);
-    if (source.count != null) reviewText(line, 'span', reviewCountLabel(source.count) + ' в выборке', 'hint');
+    if (source.count != null && !source.error) reviewText(line, 'span', reviewCountLabel(source.count) + ' в выборке', 'hint');
     if (source.error) reviewText(line, 'span', source.error, 'hint');
     if (/^https:\/\//.test(source.url || '')) {
       const link = reviewText(line, 'button', 'Открыть карточку', 'linkbtn');
@@ -50,7 +50,7 @@ function renderReviewScreen(state) {
   }
   list.replaceChildren();
   if (!items.length) {
-    reviewText(list, 'p', state.loading ? 'Загружаем тексты с карт…' : 'В этой карточке пока нет текстов.', 'hint');
+    reviewText(list, 'p', state.loading ? 'Загружаем тексты с карт…' : 'Тексты отзывов не загружены. Это не означает, что у организации нет отзывов.', 'hint');
   }
   const visible = state.showAll ? items : items.slice(0, 5);
   for (const [index, item] of visible.entries()) {

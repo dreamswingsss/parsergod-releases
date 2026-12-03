@@ -313,11 +313,11 @@ def _load(source: dict, browser: str) -> tuple[dict, list[dict]]:
             reviews = _browser_reviews(source, browser)
         if reviews:
             return {**source, 'count': len(reviews)}, reviews
-        return {**source, 'count': 0, 'error': 'На странице нет доступных текстов отзывов.'}, []
+        return {**source, 'count': None, 'error': 'На странице нет доступных текстов отзывов.'}, []
     except Unavailable as exc:
-        return {**source, 'count': 0, 'error': str(exc)}, []
+        return {**source, 'count': None, 'error': str(exc)}, []
     except (OSError, ValueError, RuntimeError, requests.RequestException):
-        return {**source, 'count': 0, 'error': 'Не удалось прочитать страницу отзывов.'}, []
+        return {**source, 'count': None, 'error': 'Не удалось прочитать страницу отзывов.'}, []
 
 
 def collect(lead: dict, browser: str = '') -> dict:

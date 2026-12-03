@@ -138,6 +138,13 @@ class Params:
     source: str = '2gis'                       # '2gis' | 'both' (2ГИС + Яндекс) | 'yandex'
 
 
+def passes_review_filter(rec: Dict[str, Any], p: Params) -> bool:
+    if not p.filter_by_reviews or p.source == 'avito':
+        return True
+    count = rec.get('reviews_yandex' if p.source == 'yandex' else 'reviews_2gis')
+    return type(count) is int and count >= p.min_reviews
+
+
 class _LimitReached(Exception):
     pass
 
@@ -233,6 +240,7 @@ class Job:
         self._seen_orgs: set = set()
         self._seen_docs = 0
         self._skipped = 0
+        self._review_rejected = 0
         self._other_place = 0
         self._miss_streak = 0
         self._local_hits = 0
@@ -337,11 +345,10 @@ class Job:
         if p.require_any and not any(rec.get(k) for k in p.require_any):
             self._skipped += 1
             return
-        if p.filter_by_reviews and self._phase != 'avito':
-            count = rec.get('reviews_yandex' if p.source == 'yandex' else 'reviews_2gis')
-            if type(count) is not int or count < p.min_reviews:
-                self._skipped += 1
-                return
+        if not passes_review_filter(rec, p):
+            self._skipped += 1
+            self._review_rejected += 1
+            return
         if p.min_rating and (rec.get('rating') or 0) < p.min_rating:
             self._skipped += 1
             return
@@ -415,6 +422,8 @@ class Job:
     def _run(self) -> None:
         p = self.params
         assert p is not None
+        if p.filter_by_reviews and p.source != 'avito':
+            self.log('info', 'Отбор: от %d отзывов в 2ГИС. Неизвестное количество исключается.' % p.min_reviews)
         handler = _UiLogHandler(self.log)
         core_logger.addHandler(handler)
         if core_logger.level == logging.NOTSET or core_logger.level > logging.WARNING:
@@ -808,7 +817,10 @@ class Job:
             elif p.source == 'avito':
                 name = 'Авито — ' + name
             path = os.path.join(p.output_dir, safe_filename('%s — %s' % (name, stamp)) + '.xlsx')
-        rows = self.rows
+        rows = [r for r in self.rows if passes_review_filter(r, p)]
+        if p.filter_by_reviews and p.source != 'avito':
+            self.log('info', 'Отбор по отзывам: проверено карточек %d, отклонено по отзывам %d, к выгрузке %d.'
+                     % (self._seen_docs, self._review_rejected, len(rows)))
         if p.no_site and p.source == 'both':  # сайт мог найтись только в Яндексе
             rows = [r for r in rows if r.get('site_kind') != 'Есть сайт']
         multi = any(r.get('_query') for r in rows)

@@ -116,3 +116,29 @@ class ReviewCountTests(TestCase):
         self.assertEqual(len(job.rows), 1)
         self.assertEqual((row['reviews_2gis'], row['reviews_yandex']), (10, 3))
         self.assertIn('/maps/org/12345678/', row['yandex'])
+
+    def test_export_rechecks_threshold_even_if_rows_were_injected(self):
+        job = self.job(source='both', filter_by_reviews=True, min_reviews=20)
+        job.rows = [self.record(1), self.record(20), self.record(None)]
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / 'filtered.xlsx'
+            job.params.fields = ['name', 'reviews_2gis']
+            job._save(job.params, str(path))
+            saved = read_xlsx(path)
+            self.assertEqual(len(saved), 1)
+            self.assertEqual(saved[0]['reviews_2gis'], 20)
+
+    def test_failed_review_load_is_unknown_not_zero(self):
+        from app import reviews
+        with patch('app.reviews._download', side_effect=reviews.Unavailable('unavailable')):
+            result = reviews.collect({'url': 'https://2gis.ru/moscow/firm/70000001022723330'})
+        self.assertIsNone(result['sources'][0]['count'])
+        self.assertTrue(result['sources'][0]['error'])
+
+    def test_ui_keeps_filter_after_folder_selection(self):
+        import shutil
+        import subprocess
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('Node is needed for UI event regression test')
+        subprocess.run([node, 'tests/test_ui_filters.cjs'], check=True, capture_output=True, text=True)

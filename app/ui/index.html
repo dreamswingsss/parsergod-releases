@@ -750,6 +750,7 @@ details.howto>*:not(summary){margin-top:8px}
   </aside>
 
   <main class="result">
+    <p class="hint" id="activeReviewFilter" style="padding:0 20px" hidden></p>
     <div class="head">
       <div class="count"><b id="count">0</b><span id="countLabel">организаций</span></div>
       <div class="head-mid">
@@ -2266,6 +2267,8 @@ $('#goBtn').onclick = async () => {
   const res = await api().start(Object.assign({}, S, {limit: S.limit || null}));
   if (!res.ok) { $('#formErr').textContent = res.error; return; }
   $('#formErr').textContent = '';
+  $('#activeReviewFilter').hidden = !S.filter_by_reviews || S.source === 'avito';
+  $('#activeReviewFilter').textContent = 'Отбор: от ' + S.min_reviews + ' отзывов в 2ГИС';
   rowCursor = 0; logCursor = 0; shown = 0; lastFile = null;
   $('#log').innerHTML = '';
   const multi = (S.cities.length > 1 || S.queries.length > 1);
@@ -2353,11 +2356,13 @@ function renderOptions() {
   $('#resetBrowser').hidden = !S.browser_path;
   $('#noBrowser').hidden = !!(BROWSERS.length || S.browser_path);
 }
-$('#fReviews').onchange = () => { $('#fMinReviews').disabled = !$('#fReviews').checked; };
-$('#pickDir').onclick = async () => { const p = await api().choose_folder(); if (p) { S.output_dir = p; renderOptions(); api().recent().then(renderRecent); } };
+$('#fReviews').onchange = () => { readOptions(); $('#fMinReviews').disabled = !S.filter_by_reviews; };
+$('#fMinReviews').addEventListener('input', readOptions);
+$('#fMinReviews').addEventListener('change', readOptions);
+$('#pickDir').onclick = async () => { readOptions(); const p = await api().choose_folder(); if (p) { S.output_dir = p; renderOptions(); api().recent().then(renderRecent); } };
 $('#openDir').onclick = () => api().open_file(S.output_dir);
-$('#pickBrowser').onclick = async () => { const p = await api().choose_browser(); if (p) { S.browser_path = p; renderOptions(); } };
-$('#resetBrowser').onclick = () => { S.browser_path = ''; renderOptions(); };
+$('#pickBrowser').onclick = async () => { readOptions(); const p = await api().choose_browser(); if (p) { S.browser_path = p; renderOptions(); } };
+$('#resetBrowser').onclick = () => { readOptions(); S.browser_path = ''; renderOptions(); };
 document.querySelectorAll('[data-url]').forEach(b => b.onclick = () => api().open_url(b.dataset.url));
 
 function renderRecent(items) {
