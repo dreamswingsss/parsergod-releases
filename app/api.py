@@ -441,7 +441,7 @@ class Api:
         saved = self._base.get_audit(lid)
         return {'ok': True, **saved, 'sources': reviews.sources_for(lead)}
 
-    def audit_collect_reviews(self, target: Any) -> Dict[str, Any]:
+    def audit_collect_reviews(self, target: Any, show_browser: bool = False) -> Dict[str, Any]:
         from .browsers import pick_browser
 
         lid, lead = self._review_target(target)
@@ -453,7 +453,10 @@ class Api:
             self._reviews_fetching.add(lid)
         try:
             browser = pick_browser(self._settings.get('browser_path') or '')
-            sample = reviews.collect(lead, browser[1] if browser else '')
+            if show_browser and not browser:
+                return {'ok': False, 'error': 'Не найден браузер. Выберите его в настройках.'}
+            sample = (reviews.collect(lead, browser[1], show_browser=True) if show_browser
+                      else reviews.collect(lead, browser[1] if browser else ''))
             if not sample['items']:
                 existing = self._base.get_audit(lid).get('collection') or {}
                 return {

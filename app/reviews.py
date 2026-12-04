@@ -51,6 +51,8 @@ def _card_url(value: str, provider: str) -> str:
     try:
         url = urlsplit(value)
         host = (url.hostname or '').removeprefix('www.')
+        if provider == MAP_2GIS:
+            host = host.removeprefix('m.')
         if url.scheme not in ('http', 'https') or url.username or url.password or url.port not in (None, 80, 443):
             return ''
     except ValueError:
@@ -246,15 +248,15 @@ def _download(source: dict) -> list[dict]:
     return []
 
 
-def _browser_reviews(source: dict, binary: str) -> list[dict]:
+def _browser_reviews(source: dict, binary: str, visible: bool = False) -> list[dict]:
     import pychrome
     from pychrome.exceptions import PyChromeException
     from parser_2gis.chrome.browser import ChromeBrowser
     from parser_2gis.chrome.options import ChromeOptions
 
-    chrome = ChromeBrowser(ChromeOptions(binary_path=binary, headless=True, silent_browser=True))
+    chrome = ChromeBrowser(ChromeOptions(binary_path=binary, headless=not visible, silent_browser=True))
     tab = None
-    deadline = time.monotonic() + 17
+    deadline = time.monotonic() + (120 if visible else 30)
     try:
         with requests.Session() as session:
             session.trust_env = False
@@ -274,9 +276,10 @@ def _browser_reviews(source: dict, binary: str) -> list[dict]:
             if navigation.get('errorText'):
                 return []
             result = []
-            last_size = 0
+            last_html = None
+            challenge_seen = False
             # Dynamic pages add reviews after initial document render.
-            # Size changes avoid reparsing an unchanged page while it loads.
+            # Compare content: a delayed review may replace a placeholder of the same size.
             while time.monotonic() < deadline:
                 response = tab.Runtime.evaluate(
                     expression='({url: location.href, html: document.documentElement?.outerHTML.slice(0, 5000000) || ""})',
@@ -284,14 +287,24 @@ def _browser_reviews(source: dict, binary: str) -> list[dict]:
                 )
                 page = response.get('result', {}).get('value') or {}
                 html = page.get('html', '')
-                if _BLOCKED.search(html):
-                    raise Unavailable('Карта запросила проверку в браузере.')
-                if _same_card(page.get('url', ''), source['url'], source['name']) and len(html) != last_size:
-                    last_size = len(html)
+                current_url = page.get('url', '')
+                blocked = bool(_BLOCKED.search(html) or re.search(r'captcha|challenge', urlsplit(current_url).path, re.I))
+                if blocked:
+                    challenge_seen = True
+                    if not visible:
+                        message = ('Нужна проверка на сайте. Нажмите «Загрузить 2ГИС через браузер» и пройдите её.'
+                                   if source['name'] == MAP_2GIS else 'Карта запросила проверку в браузере.')
+                        raise Unavailable(message)
+                    time.sleep(.7)
+                    continue
+                if _same_card(current_url, source['url'], source['name']) and html != last_html:
+                    last_html = html
                     result = extract_html(html)
                     if result:
                         return result
                 time.sleep(.7)
+            if challenge_seen and not result:
+                raise Unavailable('Проверка сайта не завершена. Повторите загрузку через браузер.')
             return result
     except PyChromeException:
         return []
@@ -303,29 +316,34 @@ def _browser_reviews(source: dict, binary: str) -> list[dict]:
             chrome.close()
 
 
-def _load(source: dict, browser: str) -> tuple[dict, list[dict]]:
+def _load(source: dict, browser: str, show_browser: bool = False) -> tuple[dict, list[dict]]:
+    error = ''
     try:
-        try:
-            reviews = _download(source)
-        except requests.RequestException:
-            reviews = []
+        visible = show_browser and source['name'] == MAP_2GIS
+        reviews = []
+        if not visible:
+            try:
+                reviews = _download(source)
+            except (Unavailable, requests.RequestException) as exc:
+                error = str(exc)
         if not reviews and browser:
-            reviews = _browser_reviews(source, browser)
+            reviews = (_browser_reviews(source, browser, visible=True) if visible
+                       else _browser_reviews(source, browser))
         if reviews:
             return {**source, 'count': len(reviews)}, reviews
-        return {**source, 'count': None, 'error': 'На странице нет доступных текстов отзывов.'}, []
+        return {**source, 'count': None, 'error': error or 'На странице нет доступных текстов отзывов.'}, []
     except Unavailable as exc:
         return {**source, 'count': None, 'error': str(exc)}, []
     except (OSError, ValueError, RuntimeError, requests.RequestException):
         return {**source, 'count': None, 'error': 'Не удалось прочитать страницу отзывов.'}, []
 
 
-def collect(lead: dict, browser: str = '') -> dict:
+def collect(lead: dict, browser: str = '', show_browser: bool = False) -> dict:
     urls = sources_for(lead)
     if not urls:
         return {'sources': [], 'items': []}
     with ThreadPoolExecutor(max_workers=len(urls)) as pool:
-        results = list(pool.map(lambda source: _load(source, browser), urls))
+        results = list(pool.map(lambda source: _load(source, browser, show_browser), urls))
     unique: dict[str, dict] = {}
     # Interleave both sources so that the limit does not hide the second one.
     for index in range(PER_SOURCE):
