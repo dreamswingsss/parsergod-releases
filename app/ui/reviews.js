@@ -26,8 +26,6 @@ function renderReviewScreen(state) {
   $('#reviewDate').textContent = sample.checked_at && items.length
     ? 'Загружено ' + reviewDate(sample.checked_at) : '';
   $('#reviewRefresh').disabled = controlsBusy || !state.sources.length;
-  $('#reviewBrowser').hidden = !state.sources.some(source => source.name === '2ГИС');
-  $('#reviewBrowser').disabled = controlsBusy;
   $('#reviewAnalyze').hidden = !connected || !items.length;
   $('#reviewAnalyze').disabled = controlsBusy || !items.length;
   $('#reviewAiSettings').hidden = connected || !items.length;
@@ -131,7 +129,7 @@ async function openAudit(rec, trigger, onClose) {
     if (!state.collection.items?.length && state.sources.length) {
       await loadReviewTexts(state);
     } else if (!state.sources.length) {
-      $('#reviewLoadStatus').textContent = 'Для этого лида нет ссылки на карточку 2ГИС или Яндекс Карт.';
+      $('#reviewLoadStatus').textContent = 'Для этого лида нет ссылки на карточку Яндекс Карт.';
     }
   } catch (error) {
     if (reviewState === state) $('#reviewLoadStatus').textContent = 'Не удалось открыть отзывы.';
@@ -143,19 +141,18 @@ async function openAudit(rec, trigger, onClose) {
   }
 }
 
-async function loadReviewTexts(state, showBrowser = false) {
+async function loadReviewTexts(state) {
   if (state.loading || state.analyzing) return;
   state.loading = true;
-  $('#reviewLoadStatus').textContent = showBrowser
-    ? 'Откроется браузер. Если сайт попросит проверку, пройдите её. Ждём тексты до двух минут…'
-    : 'Подтягиваем отзывы с карт…';
+  $('#reviewLoadStatus').textContent = 'Загружаем до 30 отзывов с Яндекс Карт…';
   renderReviewScreen(state);
   try {
-    const res = await api().audit_collect_reviews(state.target, showBrowser);
+    const res = await api().audit_collect_reviews(state.target);
     if (reviewState !== state) return;
     if (!res.ok) { $('#reviewLoadStatus').textContent = res.error; return; }
     const incoming = res.collection || {};
     if (state.collection.id !== incoming.id) {
+      state.report = {};
       $('#reviewAnswer').value = '';
       $('#reviewAnalysisStatus').textContent = '';
     }
@@ -308,7 +305,6 @@ function mountReviewWorkflow() {
       $('#auditClose').click();
     }
   });
-  $('#reviewBrowser').onclick = () => { if (reviewState) loadReviewTexts(reviewState, true); };
   $('#reviewRefresh').onclick = () => { if (reviewState) loadReviewTexts(reviewState); };
   $('#reviewShowMore').onclick = () => {
     if (!reviewState) return;

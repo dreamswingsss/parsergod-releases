@@ -69,6 +69,9 @@ def run() -> int:
         from .yandex import org_to_record
         yr = org_to_record({'ratingData': {'reviewCount': 3, 'ratingCount': 100}})
         assert yr['reviews_yandex'] == 3
+        from . import reviews
+        assert reviews.PER_SOURCE == 30
+        assert reviews.sources_for({'url': 'https://2gis.ru/moscow/firm/70000001012345678'}) == []
         from .main import _ui_path
         assert (Path(_ui_path()).parent / 'review-counts.js').is_file()
         from .records import site_kind

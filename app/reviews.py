@@ -15,7 +15,8 @@ from .audit import checked_at
 from .enrich import UA
 
 MAX_REVIEWS = 30
-PER_SOURCE = 20
+PER_SOURCE = MAX_REVIEWS
+SAMPLE_POLICY = 'yandex-only-30-v1'
 MAX_HTML = 5_000_000
 MAP_2GIS = '2ГИС'
 MAP_YANDEX = 'Яндекс Карты'
@@ -79,11 +80,14 @@ def _same_card(left: str, right: str, provider: str) -> bool:
 
 
 def sources_for(lead: dict) -> list[dict]:
-    return [
-        {'name': provider, 'url': url}
-        for provider, field in ((MAP_2GIS, 'url'), (MAP_YANDEX, 'yandex'))
-        if (url := _card_url(lead.get(field) or '', provider))
-    ]
+    url = _card_url(lead.get('yandex') or '', MAP_YANDEX) or _card_url(lead.get('url') or '', MAP_YANDEX)
+    return [{'name': MAP_YANDEX, 'url': url}] if url else []
+
+
+def current_sample(sample: dict) -> bool:
+    return sample.get('policy') == SAMPLE_POLICY and all(
+        row.get('sources') == [MAP_YANDEX] for row in sample.get('items', [])
+    )
 
 
 def _review(text, rating=None) -> dict | None:
@@ -248,15 +252,16 @@ def _download(source: dict) -> list[dict]:
     return []
 
 
-def _browser_reviews(source: dict, binary: str, visible: bool = False) -> list[dict]:
+def _browser_reviews(source: dict, binary: str) -> list[dict]:
     import pychrome
     from pychrome.exceptions import PyChromeException
     from parser_2gis.chrome.browser import ChromeBrowser
     from parser_2gis.chrome.options import ChromeOptions
 
-    chrome = ChromeBrowser(ChromeOptions(binary_path=binary, headless=not visible, silent_browser=True))
+    chrome = ChromeBrowser(ChromeOptions(binary_path=binary, headless=True, silent_browser=True))
     tab = None
-    deadline = time.monotonic() + (120 if visible else 30)
+    result = []
+    deadline = time.monotonic() + 35
     try:
         with requests.Session() as session:
             session.trust_env = False
@@ -277,7 +282,7 @@ def _browser_reviews(source: dict, binary: str, visible: bool = False) -> list[d
                 return []
             result = []
             last_html = None
-            challenge_seen = False
+            stable = 0
             # Dynamic pages add reviews after initial document render.
             # Compare content: a delayed review may replace a placeholder of the same size.
             while time.monotonic() < deadline:
@@ -290,24 +295,33 @@ def _browser_reviews(source: dict, binary: str, visible: bool = False) -> list[d
                 current_url = page.get('url', '')
                 blocked = bool(_BLOCKED.search(html) or re.search(r'captcha|challenge', urlsplit(current_url).path, re.I))
                 if blocked:
-                    challenge_seen = True
-                    if not visible:
-                        message = ('Нужна проверка на сайте. Нажмите «Загрузить 2ГИС через браузер» и пройдите её.'
-                                   if source['name'] == MAP_2GIS else 'Карта запросила проверку в браузере.')
-                        raise Unavailable(message)
-                    time.sleep(.7)
-                    continue
-                if _same_card(current_url, source['url'], source['name']) and html != last_html:
-                    last_html = html
-                    result = extract_html(html)
-                    if result:
+                    raise Unavailable('Яндекс Карты запросили проверку в браузере.')
+                if _same_card(current_url, source['url'], source['name']):
+                    if html != last_html:
+                        last_html = html
+                        previous = len(result)
+                        result = _unique(result + extract_html(html))
+                        stable = stable + 1 if len(result) == previous else 0
+                    else:
+                        stable += 1
+                    if len(result) >= MAX_REVIEWS or (result and stable >= 5):
                         return result
+                    # Reveal the next batch; accumulate texts before virtualized cards disappear.
+                    tab.Runtime.evaluate(expression="""(() => {
+                      const rows = document.querySelectorAll('.business-review-view');
+                      const last = rows[rows.length - 1];
+                      if (!last) return;
+                      last.scrollIntoView({block:'end'});
+                      for (let p = last.parentElement; p; p = p.parentElement) {
+                        if (p.scrollHeight > p.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(p).overflowY)) {
+                          p.scrollTop += p.clientHeight; break;
+                        }
+                      }
+                    })()""", _timeout=3)
                 time.sleep(.7)
-            if challenge_seen and not result:
-                raise Unavailable('Проверка сайта не завершена. Повторите загрузку через браузер.')
             return result
     except PyChromeException:
-        return []
+        return result
     finally:
         try:
             if tab is not None:
@@ -316,36 +330,34 @@ def _browser_reviews(source: dict, binary: str, visible: bool = False) -> list[d
             chrome.close()
 
 
-def _load(source: dict, browser: str, show_browser: bool = False) -> tuple[dict, list[dict]]:
+def _load(source: dict, browser: str) -> tuple[dict, list[dict]]:
     error = ''
+    rows = []
     try:
-        visible = show_browser and source['name'] == MAP_2GIS
-        reviews = []
-        if not visible:
+        try:
+            rows = _download(source)
+        except (Unavailable, requests.RequestException) as exc:
+            error = str(exc)
+        if len(rows) < MAX_REVIEWS and browser:
             try:
-                reviews = _download(source)
-            except (Unavailable, requests.RequestException) as exc:
+                rows = _unique(rows + _browser_reviews(source, browser))
+            except (Unavailable, OSError, ValueError, RuntimeError, requests.RequestException) as exc:
                 error = str(exc)
-        if not reviews and browser:
-            reviews = (_browser_reviews(source, browser, visible=True) if visible
-                       else _browser_reviews(source, browser))
-        if reviews:
-            return {**source, 'count': len(reviews)}, reviews
+        if rows:
+            return {**source, 'count': len(rows)}, rows
         return {**source, 'count': None, 'error': error or 'На странице нет доступных текстов отзывов.'}, []
-    except Unavailable as exc:
-        return {**source, 'count': None, 'error': str(exc)}, []
     except (OSError, ValueError, RuntimeError, requests.RequestException):
         return {**source, 'count': None, 'error': 'Не удалось прочитать страницу отзывов.'}, []
 
 
-def collect(lead: dict, browser: str = '', show_browser: bool = False) -> dict:
+def collect(lead: dict, browser: str = '') -> dict:
     urls = sources_for(lead)
     if not urls:
         return {'sources': [], 'items': []}
     with ThreadPoolExecutor(max_workers=len(urls)) as pool:
-        results = list(pool.map(lambda source: _load(source, browser, show_browser), urls))
+        results = list(pool.map(lambda source: _load(source, browser), urls))
     unique: dict[str, dict] = {}
-    # Interleave both sources so that the limit does not hide the second one.
+    # Keep no more than 30 distinct Yandex reviews.
     for index in range(PER_SOURCE):
         for source, rows in results:
             if index >= len(rows):
@@ -360,6 +372,7 @@ def collect(lead: dict, browser: str = '', show_browser: bool = False) -> dict:
                 unique[key] = {**row, 'sources': [source['name']]}
     items = list(unique.values())
     return {
+        'policy': SAMPLE_POLICY,
         'sources': [source for source, _ in results],
         'items': items,
         'checked_at': checked_at(),

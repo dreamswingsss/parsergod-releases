@@ -43,13 +43,13 @@ YANDEX = """
 class ReviewCollectionTests(TestCase):
     def test_sources_are_company_cards_and_redirects_keep_id(self):
         sources = reviews.sources_for(LEAD)
-        self.assertEqual(sources[0]['url'], 'https://2gis.ru/moscow/firm/70000001022723330/tab/reviews')
-        self.assertEqual(sources[1]['url'], 'https://yandex.ru/maps/org/123456789/reviews/')
+        self.assertEqual(len(sources), 1)
+        self.assertEqual(sources[0]['url'], 'https://yandex.ru/maps/org/123456789/reviews/')
         self.assertTrue(reviews._same_card(
-            sources[1]['url'], 'https://yandex.com/maps/org/blest/123456789/reviews/', reviews.MAP_YANDEX,
+            sources[0]['url'], 'https://yandex.com/maps/org/blest/123456789/reviews/', reviews.MAP_YANDEX,
         ))
         self.assertFalse(reviews._same_card(
-            sources[1]['url'], 'https://yandex.ru/maps/org/blest/567890123/reviews/', reviews.MAP_YANDEX,
+            sources[0]['url'], 'https://yandex.ru/maps/org/blest/567890123/reviews/', reviews.MAP_YANDEX,
         ))
         self.assertEqual(reviews.sources_for({
             'url': 'https://2gis.ru.example/firm/12345678',
@@ -68,27 +68,23 @@ class ReviewCollectionTests(TestCase):
             TWO_GIS if src['name'] == reviews.MAP_2GIS else YANDEX
         )):
             result = reviews.collect(LEAD)
-        self.assertEqual(len(result['items']), 3)
-        self.assertEqual(result['items'][0]['sources'], [reviews.MAP_2GIS, reviews.MAP_YANDEX])
-        self.assertEqual([s['count'] for s in result['sources']], [2, 2])
+        self.assertEqual(len(result['items']), 2)
+        self.assertEqual(result['items'][0]['sources'], [reviews.MAP_YANDEX])
+        self.assertEqual([s['count'] for s in result['sources']], [2])
         self.assertEqual(len(result['id']), 64)
 
-    def test_partial_error_keeps_available_reviews(self):
-        def download(source):
-            if source['name'] == reviews.MAP_2GIS:
-                raise reviews.Unavailable('Карта запросила проверку в браузере.')
-            return reviews.extract_html(YANDEX)
-        with patch('app.reviews._download', side_effect=download):
+    def test_source_error_is_reported_without_false_zero(self):
+        with patch('app.reviews._download', side_effect=reviews.Unavailable('Карта запросила проверку.')):
             result = reviews.collect(LEAD)
-        self.assertEqual(len(result['items']), 2)
+        self.assertEqual(result['items'], [])
         self.assertTrue(result['sources'][0]['error'])
-        self.assertEqual(result['items'][0]['sources'], [reviews.MAP_YANDEX])
+        self.assertIsNone(result['sources'][0]['count'])
 
     def test_uses_browser_for_dynamic_public_html(self):
         with patch('app.reviews._download', return_value=[]), patch(
             'app.reviews._browser_reviews', return_value=reviews.extract_html(TWO_GIS)
         ) as browse:
-            result = reviews.collect({'url': LEAD['url']}, 'chrome.exe')
+            result = reviews.collect({'yandex': LEAD['yandex']}, 'chrome.exe')
         browse.assert_called_once()
         self.assertEqual(len(result['items']), 2)
 
@@ -105,9 +101,25 @@ class LeadReviewTests(TestCase):
         self.lead = self.app._base.add(LEAD)
         self.id = self.lead['id']
         self.collection = {
-            'id': 'one', 'sources': [], 'checked_at': '2026-11-25',
-            'items': [{'text': 'Долго ждали цену.', 'sources': ['2ГИС'], 'rating': 3}],
+            'policy': reviews.SAMPLE_POLICY, 'id': 'one', 'sources': [], 'checked_at': '2026-11-25',
+            'items': [{'text': 'Долго ждали цену.', 'sources': ['Яндекс Карты'], 'rating': 3}],
         }
+
+    def test_old_2gis_collection_and_report_are_not_shown_or_analyzed(self):
+        old = {**self.collection, 'policy': 'old', 'items': [{'text': 'Старый отзыв 2ГИС', 'sources': ['2ГИС']}]}
+        self.app._base.save_review_collection(self.id, old)
+        opened = self.app.audit_open(self.id)
+        self.assertEqual(opened['collection'], {})
+        self.assertEqual(opened['report'], {})
+        self.assertFalse(self.app.audit_reviews(self.id, 'prompt')['ok'])
+
+    def test_old_report_is_hidden_after_replacing_collection(self):
+        base = self.app._base
+        old = {**self.collection, 'id': 'old', 'policy': 'old'}
+        base.save_review_collection(self.id, old)
+        base.save_review_report(self.id, old, {'sample_id': 'old', 'summary': 'Старый разбор 2ГИС'})
+        base.save_review_collection(self.id, self.collection)
+        self.assertEqual(self.app.audit_open(self.id)['report'], {})
 
     def test_auto_collection_is_saved_and_used_for_prompt_and_ai(self):
         with patch('app.reviews.collect', return_value=self.collection):
@@ -127,7 +139,7 @@ class LeadReviewTests(TestCase):
 
     def test_result_reviews_are_available_before_and_after_opening_demo(self):
         row = {**LEAD, '_lid': '5749990000', 'name': 'Блеск в центре'}
-        self.assertEqual(len(self.app.audit_open(row)['sources']), 2)
+        self.assertEqual(len(self.app.audit_open(row)['sources']), 1)
         with patch('app.reviews.collect', return_value=self.collection):
             self.assertTrue(self.app.audit_collect_reviews(row)['ok'])
         self.assertIsNone(self.app._base.get(row['_lid']))

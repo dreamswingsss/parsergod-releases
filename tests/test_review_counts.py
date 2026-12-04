@@ -131,7 +131,7 @@ class ReviewCountTests(TestCase):
     def test_failed_review_load_is_unknown_not_zero(self):
         from app import reviews
         with patch('app.reviews._download', side_effect=reviews.Unavailable('unavailable')):
-            result = reviews.collect({'url': 'https://2gis.ru/moscow/firm/70000001022723330'})
+            result = reviews.collect({'yandex': 'https://yandex.ru/maps/org/123456789'})
         self.assertIsNone(result['sources'][0]['count'])
         self.assertTrue(result['sources'][0]['error'])
 

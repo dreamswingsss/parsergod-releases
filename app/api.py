@@ -434,14 +434,22 @@ class Api:
                 lead[field] = value
         return lid, lead
 
+    def _review_saved(self, lid: str) -> Dict[str, Any]:
+        saved = self._base.get_audit(lid)
+        if not reviews.current_sample(saved.get('collection') or {}):
+            return {'collection': {}, 'report': {}}
+        if (saved.get('report') or {}).get('sample_id') != saved['collection'].get('id'):
+            saved['report'] = {}
+        return saved
+
     def audit_open(self, target: Any) -> Dict[str, Any]:
         lid, lead = self._review_target(target)
         if not lead:
             return {'ok': False, 'error': 'Лид не найден.'}
-        saved = self._base.get_audit(lid)
+        saved = self._review_saved(lid)
         return {'ok': True, **saved, 'sources': reviews.sources_for(lead)}
 
-    def audit_collect_reviews(self, target: Any, show_browser: bool = False) -> Dict[str, Any]:
+    def audit_collect_reviews(self, target: Any) -> Dict[str, Any]:
         from .browsers import pick_browser
 
         lid, lead = self._review_target(target)
@@ -453,17 +461,14 @@ class Api:
             self._reviews_fetching.add(lid)
         try:
             browser = pick_browser(self._settings.get('browser_path') or '')
-            if show_browser and not browser:
-                return {'ok': False, 'error': 'Не найден браузер. Выберите его в настройках.'}
-            sample = (reviews.collect(lead, browser[1], show_browser=True) if show_browser
-                      else reviews.collect(lead, browser[1] if browser else ''))
+            sample = reviews.collect(lead, browser[1] if browser else '')
             if not sample['items']:
-                existing = self._base.get_audit(lid).get('collection') or {}
+                existing = self._review_saved(lid).get('collection') or {}
                 return {
                     'ok': True, 'collection': existing or sample, 'sources': sample['sources'],
                     'error': ('Новые отзывы не загрузились. Показаны сохранённые.' if existing
                               else 'Тексты отзывов недоступны.' if sample['sources']
-                              else 'Для этого лида нет ссылки на карточку 2ГИС или Яндекс Карт.'),
+                              else 'Для этого лида нет ссылки на карточку Яндекс Карт.'),
                 }
             self._base.save_review_collection(lid, sample)
             return {'ok': True, 'collection': sample, 'sources': sample['sources']}
@@ -475,7 +480,7 @@ class Api:
         lid, lead = self._review_target(target)
         if not lead:
             return {'ok': False, 'error': 'Лид не найден.'}
-        sample = self._base.get_audit(lid).get('collection') or {}
+        sample = self._review_saved(lid).get('collection') or {}
         if not sample.get('items'):
             return {'ok': False, 'error': 'Сначала загрузите отзывы.'}
         if sample_id and sample_id != sample.get('id'):
